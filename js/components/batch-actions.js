@@ -1,5 +1,5 @@
 // 批量操作组件
-import { defineComponent } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+import { defineComponent, computed } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
 
 export default defineComponent({
     props: ['selectedTasks', 'currentPageTasks'],
@@ -16,7 +16,7 @@ export default defineComponent({
                 @click="$emit('batch-complete')"
                 :disabled="!hasSelected"
             >
-                批量完成 ({{ selectedTasks.size }})
+                批量完成 ({{ selectedTasks.length }})
             </button>
             <button 
                 id="batchCancelBtn" 
@@ -24,7 +24,7 @@ export default defineComponent({
                 @click="$emit('batch-cancel')"
                 :disabled="!hasSelected"
             >
-                批量取消 ({{ selectedTasks.size }})
+                批量取消 ({{ selectedTasks.length }})
             </button>
             <button 
                 id="batchDeleteBtn" 
@@ -32,7 +32,7 @@ export default defineComponent({
                 @click="$emit('batch-delete')"
                 :disabled="!hasSelected"
             >
-                批量删除 ({{ selectedTasks.size }})
+                批量删除 ({{ selectedTasks.length }})
             </button>
             <button 
                 id="selectAllBtn" 
@@ -45,10 +45,10 @@ export default defineComponent({
     `,
     computed: {
         isAllSelected() {
-            return this.currentPageTasks.length > 0 && this.selectedTasks.size === this.currentPageTasks.length;
+            return this.currentPageTasks.length > 0 && this.selectedTasks.length === this.currentPageTasks.length;
         },
         hasSelected() {
-            return this.selectedTasks.size > 0;
+            return this.selectedTasks.length > 0;
         }
     }
 });

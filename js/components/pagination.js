@@ -3,7 +3,7 @@ import { defineComponent } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js
 
 export default defineComponent({
     props: ['currentPage', 'totalPages', 'hasTasks'],
-    emits: ['page-change'],
+    emits: ['go-to-page'],
     template: `
         <div class="pagination">
             <button 
@@ -46,7 +46,7 @@ export default defineComponent({
     `,
     setup(props, { emit }) {
         const goToPage = (page) => {
-            emit('page-change', page);
+            emit('go-to-page', page);
         };
         
         return { goToPage };

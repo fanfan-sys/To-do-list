@@ -1,4 +1,4 @@
-// Vue 3 应用入口文件
+// Vue 3 应用入口文件 - 切换到开发版本以获取详细错误信息
 import { createApp, defineComponent, ref, reactive, computed, onMounted } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
 
 // 导入组件
@@ -16,12 +16,71 @@ const ITEMS_PER_PAGE = 5;
 // 创建Vue应用
 const app = createApp(
     defineComponent({
+        template: `
+            <div class="container">
+                <!-- 页面头部 -->
+                <app-header></app-header>
+                
+                <!-- 任务输入区域 -->
+                <main>
+                    <task-input @add-task="addTask"></task-input>
+                    
+                    <!-- 批量操作区域 -->
+                    <batch-actions
+                        :selected-tasks="selectedTasks"
+                        :current-page-tasks="currentPageTasks"
+                        @batch-complete="showBatchCompleteModal"
+                        @batch-cancel="showBatchCancelModal"
+                        @batch-delete="showBatchDeleteModal"
+                        @toggle-select-all="toggleSelectAll"
+                    ></batch-actions>
+                    
+                    <!-- 任务列表区域 -->
+                    <task-list
+                        :tasks="currentPageTasks"
+                        :selected-tasks="selectedTasks"
+                        @toggle-task="toggleTask"
+                        @delete-task="showDeleteModalHandler"
+                        @toggle-selection="toggleTaskSelection"
+                        @toggle-select-all="toggleSelectAll"
+                    ></task-list>
+                    
+                    <!-- 分页区域 -->
+                    <pagination
+                        :total-pages="totalPages"
+                        :current-page="currentPage"
+                        :has-tasks="tasks.length > 0"
+                        @go-to-page="goToPage"
+                    ></pagination>
+                    
+                    <!-- 统计信息 -->
+                    <stats
+                        :total="tasks.length"
+                        :completed="completedCount"
+                        @clear-completed="clearCompletedTasks"
+                    ></stats>
+                </main>
+                
+                <!-- 模态框 -->
+                <modals
+                    :show-delete-modal="showDeleteModal"
+                    :show-batch-modal="showBatchModal"
+                    :show-info-modal="showInfoModal"
+                    :info-modal-message="infoModalMessage"
+                    :selected-tasks="selectedTasks"
+                    :current-batch-modal="currentBatchModal"
+                    @confirm-delete="confirmDeleteTask"
+                    @confirm-batch-action="confirmBatchAction"
+                    @cancel-modal="hideModal"
+                ></modals>
+            </div>
+        `,
         setup() {
             // 使用Composition API定义响应式数据
             const tasks = ref([]);
             const currentPage = ref(1);
             const taskToDelete = ref(null);
-            const selectedTasks = reactive(new Set());
+            const selectedTasks = ref([]); // 使用数组代替Set，确保Vue能正确检测变化
             const showDeleteModal = ref(false);
             const showBatchModal = ref(false);
             const showInfoModal = ref(false);
@@ -100,6 +159,18 @@ const app = createApp(
                     saveTasks();
                     taskToDelete.value = null;
                     showDeleteModal.value = false;
+                    selectedTasks.value = []; // 清空选中状态
+                    
+                    // 如果当前页没有任务了，重置到第一页
+                    if (tasks.value.length === 0) {
+                        currentPage.value = 1;
+                    } else {
+                        // 重新计算总页数，如果当前页超过总页数，调整到最后一页
+                        const newTotalPages = Math.ceil(tasks.value.length / ITEMS_PER_PAGE) || 1;
+                        if (currentPage.value > newTotalPages) {
+                            currentPage.value = newTotalPages;
+                        }
+                    }
                 }
             };
 
@@ -120,16 +191,26 @@ const app = createApp(
 
             const confirmBatchAction = (action) => {
                 if (action === 'delete') {
-                    tasks.value = tasks.value.filter(task => !selectedTasks.has(task.id));
+                    tasks.value = tasks.value.filter(task => !selectedTasks.value.includes(task.id));
+                    // 如果当前页没有任务了，重置到第一页
+                    if (tasks.value.length === 0) {
+                        currentPage.value = 1;
+                    } else {
+                        // 重新计算总页数，如果当前页超过总页数，调整到最后一页
+                        const newTotalPages = Math.ceil(tasks.value.length / ITEMS_PER_PAGE) || 1;
+                        if (currentPage.value > newTotalPages) {
+                            currentPage.value = newTotalPages;
+                        }
+                    }
                 } else {
                     tasks.value.forEach(task => {
-                        if (selectedTasks.has(task.id)) {
+                        if (selectedTasks.value.includes(task.id)) {
                             task.completed = action === 'complete';
                         }
                     });
                 }
                 saveTasks();
-                selectedTasks.clear();
+                selectedTasks.value = [];
                 showBatchModal.value = false;
                 currentBatchModal.value = null;
             };
@@ -147,29 +228,46 @@ const app = createApp(
                 currentBatchModal.value = null;
             };
 
-            const toggleTaskSelection = (taskId) => {
-                if (selectedTasks.has(taskId)) {
-                    selectedTasks.delete(taskId);
+            const clearCompletedTasks = () => {
+                // 过滤掉已完成的任务
+                tasks.value = tasks.value.filter(task => !task.completed);
+                saveTasks();
+                selectedTasks.value = []; // 清空选中状态
+                // 如果当前页没有任务了，重置到第一页
+                if (tasks.value.length === 0) {
+                    currentPage.value = 1;
                 } else {
-                    selectedTasks.add(taskId);
+                    // 重新计算总页数，如果当前页超过总页数，调整到最后一页
+                    const newTotalPages = Math.ceil(tasks.value.length / ITEMS_PER_PAGE) || 1;
+                    if (currentPage.value > newTotalPages) {
+                        currentPage.value = newTotalPages;
+                    }
+                }
+            };
+
+            const toggleTaskSelection = (taskId) => {
+                if (selectedTasks.value.includes(taskId)) {
+                    // 如果已选中，则移除
+                    selectedTasks.value = selectedTasks.value.filter(id => id !== taskId);
+                } else {
+                    // 如果未选中，则添加
+                    selectedTasks.value.push(taskId);
                 }
             };
 
             const toggleSelectAll = () => {
-                if (selectedTasks.size === currentPageTasks.value.length) {
+                if (selectedTasks.value.length === currentPageTasks.value.length) {
                     // 取消全选
-                    selectedTasks.clear();
+                    selectedTasks.value = [];
                 } else {
                     // 全选当前页
-                    currentPageTasks.value.forEach(task => {
-                        selectedTasks.add(task.id);
-                    });
+                    selectedTasks.value = currentPageTasks.value.map(task => task.id);
                 }
             };
 
             const goToPage = (page) => {
                 currentPage.value = page;
-                selectedTasks.clear(); // 切换页面时清空选中状态
+                selectedTasks.value = []; // 切换页面时清空选中状态
             };
 
             // 生命周期钩子
@@ -203,7 +301,8 @@ const app = createApp(
                 hideModal,
                 toggleTaskSelection,
                 toggleSelectAll,
-                goToPage
+                goToPage,
+                clearCompletedTasks
             };
         }
     })
@@ -218,9 +317,5 @@ app.component('pagination', Pagination);
 app.component('stats', Stats);
 app.component('modals', Modals);
 
-// 导出应用以便在html中挂载
-export default app;
-
 // 挂载应用（在ES模块环境中，这部分应该在入口文件中执行）
-// const appInstance = app.mount('#app');
-// window.$taskApp = appInstance;
+app.mount('#app');

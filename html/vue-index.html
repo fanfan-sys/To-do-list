@@ -18,55 +18,7 @@
     <link rel="stylesheet" href="../css/responsive.css">
 </head>
 <body>
-    <div id="app">
-        <div class="container">
-            <!-- Vue组件 -->
-            <app-header></app-header>
-            
-            <main>
-                <task-input @add-task="addTask"></task-input>
-                <batch-actions 
-                    :selected-tasks="selectedTasks"
-                    :current-page-tasks="currentPageTasks"
-                    @batch-complete="showBatchCompleteModal"
-                    @batch-cancel="showBatchCancelModal"
-                    @batch-delete="showBatchDeleteModal"
-                    @toggle-select-all="toggleSelectAll"
-                ></batch-actions>
-                <task-list 
-                    :tasks="currentPageTasks"
-                    :selected-tasks="selectedTasks"
-                    @toggle-task="toggleTask"
-                    @delete-task="showDeleteModalHandler"
-                    @toggle-selection="toggleTaskSelection"
-                ></task-list>
-                <pagination 
-                    :current-page="currentPage"
-                    :total-pages="totalPages"
-                    :has-tasks="tasks.length > 0"
-                    @page-change="goToPage"
-                ></pagination>
-                <stats 
-                    :total="tasks.length"
-                    :completed="completedCount"
-                ></stats>
-            </main>
-        </div>
-        
-        <!-- 模态框组件 -->
-        <modals 
-            :task-to-delete="taskToDelete"
-            :selected-tasks="selectedTasks"
-            :show-delete-modal="showDeleteModal"
-            :show-batch-modal="showBatchModal"
-            :show-info-modal="showInfoModal"
-            :info-modal-message="infoModalMessage"
-            :current-batch-modal="currentBatchModal"
-            @confirm-delete="confirmDeleteTask"
-            @confirm-batch-action="confirmBatchAction"
-            @cancel-modal="hideModal"
-        ></modals>
-    </div>
+    <div id="app"></div>
 
     <!-- Vue组件和应用逻辑 -->
     <script type="module" src="../js/vue-app.js"></script>

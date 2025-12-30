@@ -24,16 +24,16 @@ export default defineComponent({
                     <div class="task-content">
                         <input 
                             type="checkbox" 
-                            class="task-checkbox"
-                            :checked="task.completed"
-                            @change="$emit('toggle-task', task.id)"
-                        >
-                        <input 
-                            type="checkbox" 
                             class="batch-checkbox"
                             :checked="isSelected(task.id)"
                             @change="$emit('toggle-selection', task.id)"
                             :data-task-id="task.id"
+                        >
+                        <input 
+                            type="checkbox" 
+                            class="task-checkbox"
+                            :checked="task.completed"
+                            @change="$emit('toggle-task', task.id)"
                         >
                         <span class="task-text">{{ task.text }}</span>
                     </div>
@@ -46,7 +46,7 @@ export default defineComponent({
     `,
     setup(props) {
         const isSelected = (taskId) => {
-            return props.selectedTasks.has(taskId);
+            return props.selectedTasks.includes(taskId);
         };
         
         return { isSelected };
