@@ -1,0 +1,81 @@
+/* 批量操作容器 */
+.batch-actions-container {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    justify-content: center;
+}
+
+.batch-btn {
+    padding: 10px 20px;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.batch-btn:hover {
+    transform: translateY(-2px);
+}
+
+.batch-btn:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.batch-complete-btn {
+    background-color: #4caf50;
+}
+
+.batch-complete-btn:hover {
+    background-color: #43a047;
+    box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+}
+
+.batch-delete-btn {
+    background-color: #ff6b6b;
+}
+
+.batch-delete-btn:hover {
+    background-color: #ff5252;
+    box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+}
+
+.batch-cancel-btn {
+    background-color: #2196f3;
+}
+
+.batch-cancel-btn:hover {
+    background-color: #1976d2;
+    box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
+}
+
+.select-all-btn {
+    background-color: #4ecdc4;
+}
+
+.select-all-btn:hover {
+    background-color: #26a69a;
+    box-shadow: 0 4px 12px rgba(78, 205, 196, 0.3);
+}
+
+/* 批量操作复选框 */
+.batch-checkbox {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+    accent-color: #ff6b6b;
+}
+
+.batch-checkbox:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 5px rgba(255, 107, 107, 0.5);
+}

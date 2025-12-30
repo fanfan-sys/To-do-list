@@ -1,0 +1,58 @@
+/* 全局样式重置 */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.container {
+    max-width: 600px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 15px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+}
+
+main {
+    padding: 30px;
+}
+
+/* 动画效果 */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* 任务过渡动画 */
+.task-enter-active,
+.task-leave-active {
+    transition: all 0.3s ease;
+}
+
+.task-enter-from {
+    opacity: 0;
+    transform: translateX(-30px);
+}
+
+.task-leave-to {
+    opacity: 0;
+    transform: translateX(30px);
+}
+
+.task-move {
+    transition: transform 0.3s ease;
+}
