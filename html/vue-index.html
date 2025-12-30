@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>我的待办事项</title>
-    <!-- Vue 3 CDN -->
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
     
     <!-- 引入原有样式 -->
     <link rel="stylesheet" href="../css/global.css">
@@ -27,8 +26,6 @@
             <main>
                 <task-input @add-task="addTask"></task-input>
                 <batch-actions 
-                    :selected-count="selectedTasks.size"
-                    :has-selected="selectedTasks.size > 0"
                     :selected-tasks="selectedTasks"
                     :current-page-tasks="currentPageTasks"
                     @batch-complete="showBatchCompleteModal"
@@ -59,7 +56,7 @@
         <!-- 模态框组件 -->
         <modals 
             :task-to-delete="taskToDelete"
-            :selected-count="selectedTasks.size"
+            :selected-tasks="selectedTasks"
             :show-delete-modal="showDeleteModal"
             :show-batch-modal="showBatchModal"
             :show-info-modal="showInfoModal"
