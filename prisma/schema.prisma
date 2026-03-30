@@ -1,0 +1,39 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// 分组模型
+model Group {
+  id          String    @id @default(cuid())
+  name        String
+  color       String    @default("#6366f1")
+  year        Int       @default(2024)
+  weekNumber  Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  todos       Todo[]
+  
+  @@unique([year, weekNumber, name])
+}
+
+// 待办事项模型
+model Todo {
+  id          String    @id @default(cuid())
+  title       String
+  completed   Boolean   @default(false)
+  groupId     String?
+  group       Group?    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  completedAt DateTime?
+}
