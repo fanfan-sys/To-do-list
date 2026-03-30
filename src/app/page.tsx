@@ -46,6 +46,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  Download,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -240,6 +241,39 @@ export default function Home() {
 
   const selectWeek = (year: number, weekNumber: number) => {
     setWeekInfo({ year, weekNumber })
+  }
+
+  const handleExportWeeklyReport = async () => {
+    try {
+      const response = await fetch(`/api/export-weekly-report?year=${weekInfo.year}&week=${weekInfo.weekNumber}`)
+      
+      if (!response.ok) throw new Error('导出周报失败')
+      
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      
+      const contentDisposition = response.headers.get('Content-Disposition')
+      let fileName = '周报.xlsx'
+      if (contentDisposition) {
+        const fileNameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
+        if (fileNameMatch && fileNameMatch[1]) {
+          fileName = decodeURIComponent(fileNameMatch[1].replace(/['"]/g, ''))
+        }
+      }
+      a.download = fileName
+      
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(url)
+      
+      toast.success('周报导出成功')
+    } catch (error) {
+      console.error('导出周报失败:', error)
+      toast.error('导出周报失败')
+    }
   }
 
   const handleAddGroup = async () => {
@@ -785,6 +819,15 @@ export default function Home() {
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              
+              <Button 
+                variant="outline" 
+                size="icon" 
+                className="rounded-full"
+                onClick={handleExportWeeklyReport}
+              >
+                <Download className="w-4 h-4" />
+              </Button>
               
               <Button 
                 variant="ghost" 
