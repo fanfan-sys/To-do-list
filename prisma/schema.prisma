@@ -17,23 +17,32 @@ model Group {
   color       String    @default("#6366f1")
   year        Int       @default(2024)
   weekNumber  Int       @default(1)
+  hidden      Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
   todos       Todo[]
-  
+
   @@unique([year, weekNumber, name])
+  @@index([deletedAt])
+  @@index([year, weekNumber, deletedAt])
 }
 
 // 待办事项模型
 model Todo {
   id          String    @id @default(cuid())
-  title       String
+  title       String    @db.Text
   completed   Boolean   @default(false)
+  pinned      Boolean   @default(false)
   groupId     String?
   group       Group?    @relation(fields: [groupId], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
   completedAt DateTime?
+
+  @@index([groupId])
+  @@index([deletedAt])
+  @@index([title(length: 255)])
+  @@index([title(length: 255), groupId, deletedAt])
 }

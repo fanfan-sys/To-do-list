@@ -36,16 +36,18 @@ export async function PUT(
   try {
     const { id } = await params
     const body = await request.json()
-    const { name, color } = body
-    
+    const { name, color, hidden } = body
+
+    const data: Record<string, unknown> = {}
+    if (name !== undefined) data.name = name.trim()
+    if (color !== undefined) data.color = color
+    if (hidden !== undefined) data.hidden = hidden
+
     const group = await db.group.update({
       where: { id },
-      data: {
-        name: name?.trim(),
-        color
-      }
+      data
     })
-    
+
     return NextResponse.json(group)
   } catch (error) {
     console.error('更新分组失败:', error)

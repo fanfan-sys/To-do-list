@@ -19,7 +19,7 @@ function getLastWeekInfo() {
 async function copyLastWeekGroupsToCurrentWeek() {
   const currentWeek = getWeekInfo()
   const lastWeek = getLastWeekInfo()
-  
+
   const lastWeekGroups = await db.group.findMany({
     where: {
       year: lastWeek.year,
@@ -27,27 +27,36 @@ async function copyLastWeekGroupsToCurrentWeek() {
       deletedAt: null
     }
   })
-  
-  for (const group of lastWeekGroups) {
-    const existingGroup = await db.group.findFirst({
-      where: {
-        name: group.name,
-        year: currentWeek.year,
-        weekNumber: currentWeek.weekNumber,
-        deletedAt: null
-      }
-    })
-    
-    if (!existingGroup) {
-      await db.group.create({
-        data: {
-          name: group.name,
-          color: group.color,
-          year: currentWeek.year,
-          weekNumber: currentWeek.weekNumber
-        }
-      })
-    }
+
+  if (lastWeekGroups.length === 0) return
+
+  const lastWeekGroupNames = lastWeekGroups.map(g => g.name)
+
+  // 一次性查询当前周已存在的分组
+  const existingGroups = await db.group.findMany({
+    where: {
+      name: { in: lastWeekGroupNames },
+      year: currentWeek.year,
+      weekNumber: currentWeek.weekNumber,
+      deletedAt: null
+    },
+    select: { name: true }
+  })
+  const existingNames = new Set(existingGroups.map(g => g.name))
+
+  // 批量创建不存在的分组
+  const groupsToCreate = lastWeekGroups
+    .filter(g => !existingNames.has(g.name))
+    .map(g => ({
+      name: g.name,
+      color: g.color,
+      hidden: g.hidden,
+      year: currentWeek.year,
+      weekNumber: currentWeek.weekNumber
+    }))
+
+  if (groupsToCreate.length > 0) {
+    await db.group.createMany({ data: groupsToCreate })
   }
 }
 
@@ -77,6 +86,8 @@ export async function GET() {
     return NextResponse.json({
       groups,
       weekInfo: currentWeek
+    }, {
+      headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' }
     })
   } catch (error) {
     console.error('获取分组失败:', error)

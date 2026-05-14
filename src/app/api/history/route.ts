@@ -60,9 +60,23 @@ function getWeekDateRangeForQuery(year: number, weekNumber: number) {
 }
 
 async function carryOverUncompletedTodos(targetYear: number, targetWeek: number) {
+  // 先检查目标周是否已经有数据了，如果有就不再顺延
+  const existingTargetGroups = await db.group.findMany({
+    where: {
+      year: targetYear,
+      weekNumber: targetWeek,
+      deletedAt: null
+    }
+  });
+
+  // 如果目标周已经有分组，说明用户已经在这个周创建/修改过数据，不再自动顺延
+  if (existingTargetGroups.length > 0) {
+    return;
+  }
+
   const lastWeek = getLastWeekInfo(targetYear, targetWeek);
   const { weekStart: lastWeekStart, weekEnd: lastWeekEnd } = getWeekDateRangeForQuery(lastWeek.year, lastWeek.weekNumber);
-  
+
   const lastWeekGroups = await db.group.findMany({
     where: {
       year: lastWeek.year,
@@ -78,7 +92,7 @@ async function carryOverUncompletedTodos(targetYear: number, targetWeek: number)
       }
     }
   });
-  
+
   const lastWeekUngroupedTodos = await db.todo.findMany({
     where: {
       groupId: null,
@@ -90,70 +104,98 @@ async function carryOverUncompletedTodos(targetYear: number, targetWeek: number)
       }
     }
   });
-  
+
   if (lastWeekGroups.length === 0 && lastWeekUngroupedTodos.length === 0) {
     return;
   }
-  
-  for (const lastWeekGroup of lastWeekGroups) {
-    let targetGroup = await db.group.findFirst({
-      where: {
-        name: lastWeekGroup.name,
-        year: targetYear,
-        weekNumber: targetWeek,
-        deletedAt: null
-      }
-    });
-    
-    if (!targetGroup) {
-      targetGroup = await db.group.create({
-        data: {
-          name: lastWeekGroup.name,
-          color: lastWeekGroup.color,
-          year: targetYear,
-          weekNumber: targetWeek
-        }
-      });
+
+  // 批量创建所有目标分组（先收集需要创建的）
+  const groupsToCreate = lastWeekGroups.map(g => ({
+    name: g.name,
+    color: g.color,
+    hidden: g.hidden,
+    year: targetYear,
+    weekNumber: targetWeek
+  }));
+
+  if (groupsToCreate.length > 0) {
+    await db.group.createMany({ data: groupsToCreate });
+  }
+
+  // 一次性查询所有刚创建的目标分组
+  const targetGroupNames = lastWeekGroups.map(g => g.name);
+  const allTargetGroups = await db.group.findMany({
+    where: {
+      name: { in: targetGroupNames },
+      year: targetYear,
+      weekNumber: targetWeek,
+      deletedAt: null
     }
-    
+  });
+  const targetGroupMap = new Map(allTargetGroups.map(g => [g.name, g]));
+
+  // 收集所有需要创建的待办
+  const todosToCreate: { title: string; groupId: string }[] = [];
+
+  for (const lastWeekGroup of lastWeekGroups) {
+    const targetGroup = targetGroupMap.get(lastWeekGroup.name);
+    if (!targetGroup) continue;
+
     for (const uncompletedTodo of lastWeekGroup.todos) {
-      const existingTodo = await db.todo.findFirst({
-        where: {
-          title: uncompletedTodo.title,
-          groupId: targetGroup.id,
-          deletedAt: null
-        }
+      todosToCreate.push({
+        title: uncompletedTodo.title,
+        groupId: targetGroup.id
       });
-      
-      if (!existingTodo) {
-        await db.todo.create({
-          data: {
-            title: uncompletedTodo.title,
-            groupId: targetGroup.id,
-            completed: false
-          }
-        });
-      }
     }
   }
-  
-  for (const uncompletedTodo of lastWeekUngroupedTodos) {
-    const existingTodo = await db.todo.findFirst({
+
+  // 批量查询已存在的待办（避免重复创建）
+  if (todosToCreate.length > 0) {
+    const allGroupIds = [...new Set(todosToCreate.map(t => t.groupId))];
+    const allTitles = [...new Set(todosToCreate.map(t => t.title))];
+
+    const existingTodos = await db.todo.findMany({
       where: {
-        title: uncompletedTodo.title,
+        title: { in: allTitles },
+        groupId: { in: allGroupIds },
+        deletedAt: null
+      },
+      select: { title: true, groupId: true }
+    });
+    const existingSet = new Set(existingTodos.map(t => `${t.title}::${t.groupId}`));
+
+    const newTodos = todosToCreate.filter(t => !existingSet.has(`${t.title}::${t.groupId}`));
+    if (newTodos.length > 0) {
+      await db.todo.createMany({ data: newTodos });
+    }
+  }
+
+  // 处理未分组待办
+  if (lastWeekUngroupedTodos.length > 0) {
+    const ungroupedTitles = lastWeekUngroupedTodos.map(t => t.title);
+    const existingUngrouped = await db.todo.findMany({
+      where: {
+        title: { in: ungroupedTitles },
         groupId: null,
         deletedAt: null
-      }
+      },
+      select: { title: true }
     });
-    
-    if (!existingTodo) {
-      await db.todo.create({
-        data: {
-          title: uncompletedTodo.title,
-          groupId: null,
-          completed: false
-        }
-      });
+    const existingUngroupedSet = new Set(existingUngrouped.map(t => t.title));
+
+    const newUngroupedTodos = lastWeekUngroupedTodos
+      .filter(t => !existingUngroupedSet.has(t.title))
+      .map(t => ({ title: t.title, groupId: null! }));
+
+    // createMany doesn't support null groupId well, do individual creates but in parallel
+    if (newUngroupedTodos.length > 0) {
+      await Promise.all(
+        newUngroupedTodos.map(t =>
+          db.todo.create({
+            data: { title: t.title, groupId: null, completed: false }
+          })
+        )
+      );
     }
   }
 }
@@ -217,6 +259,8 @@ export async function GET(request: Request) {
       groups,
       weekInfo: { year: targetYear, weekNumber: targetWeek },
       allWeeks: allGroups
+    }, {
+      headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' }
     });
   } catch (error) {
     console.error('获取历史周数据失败:', error);

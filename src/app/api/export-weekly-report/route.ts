@@ -71,7 +71,8 @@ export async function GET(request: Request) {
       include: {
         todos: {
           where: { deletedAt: null },
-          orderBy: { createdAt: 'desc' }
+          orderBy: { createdAt: 'desc' },
+          select: { title: true, completed: true }
         }
       },
       orderBy: { createdAt: 'desc' }
@@ -182,43 +183,39 @@ export async function GET(request: Request) {
     
     let currentRow = 4;
     
-    // 添加本周数据
+    // 添加本周数据（按项目合并显示）
     for (const group of groups) {
       if (group.todos.length > 0) {
-        const groupStartRow = currentRow;
+        const completedCount = group.todos.filter(todo => todo.completed).length;
+        const totalCount = group.todos.length;
+        const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+        const progressText = `${progressPercent}%`;
+        const deviationText = completedCount === totalCount ? '' : '进行中';
         
-        for (let i = 0; i < group.todos.length; i++) {
-          const todo = group.todos[i];
-          const progressText = todo.completed ? '100%' : '0%';
-          const deviationText = todo.completed ? '' : '进行中';
-          
-          const row = worksheet.addRow([
-            i === 0 ? group.name : null,
-            todo.title,
-            null,
-            null,
-            null,
-            progressText,
-            null,
-            deviationText
-          ]);
-          
-          row.eachCell((cell) => {
-            cell.style = normalCell;
-          });
-          
-          // 合并单元格
-          worksheet.mergeCells(`B${currentRow}:E${currentRow}`);
-          worksheet.mergeCells(`F${currentRow}:G${currentRow}`);
-          worksheet.mergeCells(`H${currentRow}:J${currentRow}`);
-          
-          currentRow++;
-        }
+        // 将所有待办标题合并为一个字符串
+        const allTodoTitles = group.todos.map(todo => todo.title).join('；');
         
-        // 合并同一项目的单元格
-        if (group.todos.length > 1) {
-          worksheet.mergeCells(`A${groupStartRow}:A${currentRow - 1}`);
-        }
+        const row = worksheet.addRow([
+          group.name,
+          allTodoTitles,
+          null,
+          null,
+          null,
+          progressText,
+          null,
+          deviationText
+        ]);
+        
+        row.eachCell((cell) => {
+          cell.style = normalCell;
+        });
+        
+        // 合并单元格
+        worksheet.mergeCells(`B${currentRow}:E${currentRow}`);
+        worksheet.mergeCells(`F${currentRow}:G${currentRow}`);
+        worksheet.mergeCells(`H${currentRow}:J${currentRow}`);
+        
+        currentRow++;
       }
     }
     

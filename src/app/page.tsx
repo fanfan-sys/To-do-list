@@ -1,11 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -13,40 +11,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
 import {
   Plus,
-  Trash2,
   FolderPlus,
   CheckCircle2,
-  Circle,
   ListTodo,
-  MoreVertical,
-  Inbox,
-  Maximize2,
-  Pencil,
   Sun,
   Moon,
-  Calendar,
-  Clock,
   ChevronLeft,
   ChevronRight,
   History,
   Download,
+  Search,
+  X,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -56,11 +38,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { GroupCard } from '@/components/GroupCard'
+import { ExpandedCardDialog } from '@/components/ExpandedCardDialog'
 
 interface Todo {
   id: string
   title: string
   completed: boolean
+  pinned: boolean
   groupId: string | null
   createdAt: string
   updatedAt: string
@@ -73,6 +58,7 @@ interface Group {
   color: string
   year: number
   weekNumber: number
+  hidden: boolean
   createdAt: string
   updatedAt: string
   todos: Todo[]
@@ -158,17 +144,22 @@ export default function Home() {
   const [newTodoTitle, setNewTodoTitle] = useState('')
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
   const [addTodoDialogOpen, setAddTodoDialogOpen] = useState(false)
+  const [isAddingTodo, setIsAddingTodo] = useState(false)
   
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null)
   const [editTodoOpen, setEditTodoOpen] = useState(false)
   const [editTodoTitle, setEditTodoTitle] = useState('')
   
-  const [expandedCard, setExpandedCard] = useState<{id: string | null, name: string, color: string | null, todos: Todo[]} | null>(null)
+  const [expandedCardId, setExpandedCardId] = useState<string | null | undefined>(undefined)
   
   const [editingGroup, setEditingGroup] = useState<Group | null>(null)
   const [editGroupName, setEditGroupName] = useState('')
   const [editGroupColor, setEditGroupColor] = useState('')
   const [editGroupOpen, setEditGroupOpen] = useState(false)
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showHidden, setShowHidden] = useState(false)
+  const [ungroupedHidden, setUngroupedHidden] = useState(true)
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null
@@ -176,6 +167,11 @@ export default function Home() {
       setTheme(savedTheme)
     } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
       setTheme('dark')
+    }
+
+    const savedUngroupedHidden = localStorage.getItem('ungroupedHidden')
+    if (savedUngroupedHidden !== null) {
+      setUngroupedHidden(savedUngroupedHidden === 'true')
     }
   }, [])
 
@@ -308,7 +304,7 @@ export default function Home() {
     }
   }
 
-  const handleDeleteGroup = async (groupId: string) => {
+  const handleDeleteGroup = useCallback(async (groupId: string) => {
     try {
       const response = await fetch(`/api/groups/${groupId}`, {
         method: 'DELETE',
@@ -322,9 +318,9 @@ export default function Home() {
       console.error('删除分组失败:', error)
       toast.error('删除分组失败')
     }
-  }
+  }, [])
 
-  const handleEditGroup = async () => {
+  const handleEditGroup = useCallback(async () => {
     if (!editingGroup || !editGroupName.trim()) {
       toast.error('请输入分组名称')
       return
@@ -336,12 +332,12 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: editGroupName, color: editGroupColor }),
       })
-      
+
       if (!response.ok) throw new Error('更新分组失败')
-      
+
       const updatedGroup = await response.json()
-      setGroups(prev => prev.map(g => 
-        g.id === editingGroup.id 
+      setGroups(prev => prev.map(g =>
+        g.id === editingGroup.id
           ? { ...g, name: updatedGroup.name, color: updatedGroup.color }
           : g
       ))
@@ -352,20 +348,41 @@ export default function Home() {
       console.error('更新分组失败:', error)
       toast.error('更新分组失败')
     }
-  }
+  }, [editingGroup, editGroupName, editGroupColor])
 
-  const openEditGroupDialog = (group: Group) => {
+  const handleToggleHidden = useCallback(async (groupId: string, currentHidden: boolean) => {
+    try {
+      const response = await fetch(`/api/groups/${groupId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hidden: !currentHidden }),
+      })
+
+      if (!response.ok) throw new Error('更新分组失败')
+
+      const updatedGroup = await response.json()
+      setGroups(prev => prev.map(g =>
+        g.id === groupId ? { ...g, hidden: updatedGroup.hidden } : g
+      ))
+      toast.success(currentHidden ? '分组已显示' : '分组已隐藏')
+    } catch (error) {
+      console.error('更新分组失败:', error)
+      toast.error('更新分组失败')
+    }
+  }, [])
+
+  const openEditGroupDialog = useCallback((group: Group) => {
     setEditingGroup(group)
     setEditGroupName(group.name)
     setEditGroupColor(group.color)
     setEditGroupOpen(true)
-  }
+  }, [])
 
-  const openAddTodoDialog = (groupId: string | null) => {
+  const openAddTodoDialog = useCallback((groupId: string | null) => {
     setActiveGroupId(groupId)
     setNewTodoTitle('')
     setAddTodoDialogOpen(true)
-  }
+  }, [])
 
   const handleAddTodo = async () => {
     if (!newTodoTitle.trim()) {
@@ -373,38 +390,49 @@ export default function Home() {
       return
     }
 
+    if (isAddingTodo) {
+      return
+    }
+
     try {
+      setIsAddingTodo(true)
       const response = await fetch('/api/todos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTodoTitle, groupId: activeGroupId }),
       })
-      
-      if (!response.ok) throw new Error('添加待办失败')
-      
-      const todo = await response.json()
-      
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.error || '添加待办失败')
+      }
+
+      const result = await response.json()
+      const newTodos: Todo[] = Array.isArray(result) ? result : [result]
+
       if (activeGroupId) {
-        setGroups(prev => prev.map(g => 
-          g.id === activeGroupId 
-            ? { ...g, todos: [todo, ...g.todos] }
+        setGroups(prev => prev.map(g =>
+          g.id === activeGroupId
+            ? { ...g, todos: [...newTodos.reverse(), ...g.todos] }
             : g
         ))
       } else {
-        setUngroupedTodos(prev => [todo, ...prev])
+        setUngroupedTodos(prev => [...newTodos.reverse(), ...prev])
       }
-      
+
       setNewTodoTitle('')
       setActiveGroupId(null)
       setAddTodoDialogOpen(false)
-      toast.success('待办添加成功')
+      toast.success(`成功添加 ${newTodos.length} 条待办`)
     } catch (error) {
       console.error('添加待办失败:', error)
       toast.error('添加待办失败')
+    } finally {
+      setIsAddingTodo(false)
     }
   }
 
-  const handleToggleTodo = async (todo: Todo, groupId: string | null) => {
+  const handleToggleTodo = useCallback(async (todo: Todo, groupId: string | null) => {
     try {
       const response = await fetch(`/api/todos/${todo.id}`, {
         method: 'PUT',
@@ -433,9 +461,9 @@ export default function Home() {
       console.error('更新状态失败:', error)
       toast.error('更新状态失败')
     }
-  }
+  }, [])
 
-  const handleDeleteTodo = async (todoId: string, groupId: string | null) => {
+  const handleDeleteTodo = useCallback(async (todoId: string, groupId: string | null) => {
     try {
       const response = await fetch(`/api/todos/${todoId}`, {
         method: 'DELETE',
@@ -444,22 +472,68 @@ export default function Home() {
       if (!response.ok) throw new Error('删除待办失败')
       
       if (groupId) {
-        setGroups(prev => prev.map(g => 
-          g.id === groupId 
+        setGroups(prev => prev.map(g =>
+          g.id === groupId
             ? { ...g, todos: g.todos.filter(t => t.id !== todoId) }
             : g
         ))
       } else {
         setUngroupedTodos(prev => prev.filter(t => t.id !== todoId))
       }
+
       toast.success('待办删除成功')
     } catch (error) {
       console.error('删除待办失败:', error)
       toast.error('删除待办失败')
     }
-  }
+  }, [])
 
-  const handleEditTodo = async () => {
+  const handleCompleteAllTodos = useCallback(async (groupId: string | null) => {
+    try {
+      const todos = groupId
+        ? groups.find(g => g.id === groupId)?.todos || []
+        : ungroupedTodos
+
+      const uncompletedTodos = todos.filter(t => !t.completed)
+
+      if (uncompletedTodos.length === 0) {
+        toast.info('所有待办已完成')
+        return
+      }
+
+      const results = await Promise.all(
+        uncompletedTodos.map(todo =>
+          fetch(`/api/todos/${todo.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ completed: true }),
+          }).then(res => {
+            if (!res.ok) throw new Error('更新状态失败')
+            return res.json()
+          })
+        )
+      )
+
+      const updatedMap = new Map(results.map((t: Todo) => [t.id, t]))
+
+      if (groupId) {
+        setGroups(prev => prev.map(g =>
+          g.id === groupId
+            ? { ...g, todos: g.todos.map(t => updatedMap.get(t.id) || t) }
+            : g
+        ))
+      } else {
+        setUngroupedTodos(prev => prev.map(t => updatedMap.get(t.id) || t))
+      }
+
+      toast.success(`已完成 ${uncompletedTodos.length} 项待办`)
+    } catch (error) {
+      console.error('批量完成失败:', error)
+      toast.error('批量完成失败')
+    }
+  }, [groups, ungroupedTodos])
+
+  const handleEditTodo = useCallback(async () => {
     if (!editingTodo || !editTodoTitle.trim()) {
       toast.error('请输入待办内容')
       return
@@ -497,234 +571,62 @@ export default function Home() {
       console.error('更新待办失败:', error)
       toast.error('更新待办失败')
     }
-  }
+  }, [editingTodo, editTodoTitle])
 
-  const totalTodos = groups.reduce((sum, g) => sum + g.todos.length, 0) + ungroupedTodos.length
-  const completedTodos = groups.reduce((sum, g) => sum + g.todos.filter(t => t.completed).length, 0) + ungroupedTodos.filter(t => t.completed).length
-  const progress = totalTodos > 0 ? Math.round((completedTodos / totalTodos) * 100) : 0
+  const handlePinTodo = useCallback(async (todo: Todo, groupId: string | null) => {
+    try {
+      const response = await fetch(`/api/todos/${todo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pinned: !todo.pinned }),
+      })
 
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr)
-    const year = date.getFullYear()
-    const month = date.getMonth() + 1
-    const day = date.getDay()
-    const weekOfMonth = Math.ceil(date.getDate() / 7)
-    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-    const weekday = weekdays[day]
-    return `${year}年${month}月第${weekOfMonth}周${weekday}`
-  }
+      if (!response.ok) throw new Error('更新置顶失败')
 
-  const formatDateTime = (dateStr: string) => {
-    const date = new Date(dateStr)
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  }
+      const updatedTodo = await response.json()
 
-  const renderTodoItem = (todo: Todo, groupId: string | null) => (
-    <div
-      key={todo.id}
-      className={`group flex items-start gap-3 p-4 rounded-xl transition-all duration-200 ${
-        todo.completed 
-          ? 'bg-muted/30 dark:bg-muted/10' 
-          : 'bg-background hover:shadow-md hover:scale-[1.01]'
-      } border border-border/50`}
-    >
-      <Checkbox
-        checked={todo.completed}
-        onCheckedChange={() => handleToggleTodo(todo, groupId)}
-        className="mt-0.5 data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-      />
-      <div className="flex-1 min-w-0">
-        <span
-          className={`block text-sm font-medium leading-relaxed ${
-            todo.completed
-              ? 'line-through text-muted-foreground'
-              : 'text-foreground'
-          }`}
-        >
-          {todo.title}
-        </span>
-        <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Calendar className="w-3 h-3" />
-            {formatDate(todo.createdAt)}
-          </span>
-          {todo.completed && todo.completedAt && (
-            <span className="flex items-center gap-1 text-green-600 dark:text-green-400">
-              <Clock className="w-3 h-3" />
-              {formatDateTime(todo.completedAt)}
-            </span>
-          )}
-        </div>
-      </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
-            <MoreVertical className="w-4 h-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onClick={() => {
-              setEditingTodo(todo)
-              setEditTodoTitle(todo.title)
-              setEditTodoOpen(true)
-            }}
-          >
-            编辑
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            className="text-destructive"
-            onClick={() => handleDeleteTodo(todo.id, groupId)}
-          >
-            删除
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
+      if (groupId) {
+        setGroups(prev => prev.map(g =>
+          g.id === groupId
+            ? { ...g, todos: g.todos.map(t => t.id === todo.id ? updatedTodo : t) }
+            : g
+        ))
+      } else {
+        setUngroupedTodos(prev => prev.map(t => t.id === todo.id ? updatedTodo : t))
+      }
 
-  const renderTodoList = (todos: Todo[], groupId: string | null) => {
-    if (todos.length === 0) {
-      return (
-        <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-          <Circle className="w-12 h-12 mb-3 opacity-30" />
-          <p className="text-sm font-medium">暂无待办事项</p>
-          <p className="text-xs mt-1">点击右上角 + 添加新待办</p>
-        </div>
-      )
+    } catch (error) {
+      console.error('更新置顶失败:', error)
+      toast.error('更新置顶失败')
     }
+  }, [])
 
-    return (
-      <ScrollArea className="h-[320px] pr-2">
-        <div className="space-y-2">
-          {todos.map((todo) => renderTodoItem(todo, groupId))}
-        </div>
-      </ScrollArea>
-    )
-  }
+  const handleEditTodoOpen = useCallback((todo: Todo) => {
+    setEditingTodo(todo)
+    setEditTodoTitle(todo.title)
+    setEditTodoOpen(true)
+  }, [])
 
-  const renderGroupCard = (group: Group | null, todos: Todo[]) => {
-    const isUngrouped = group === null
-    const completedCount = todos.filter(t => t.completed).length
-    const totalCount = todos.length
-    const cardProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
+  const handleExpandCard = useCallback((id: string | null) => {
+    setExpandedCardId(id)
+  }, [])
 
-    return (
-      <Card 
-        key={isUngrouped ? 'ungrouped' : group.id} 
-        className="group relative overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 bg-card border-border/50"
-      >
-        <div 
-          className="absolute top-0 left-0 right-0 h-1 transition-all duration-300"
-          style={{ 
-            backgroundColor: isUngrouped ? '#6366f1' : group.color,
-            opacity: 0.8
-          }}
-        />
-        <CardHeader className="pb-3 pt-5">
-          <div className="flex items-center justify-between">
-            <div 
-              className="flex items-center gap-3 cursor-pointer"
-              onClick={() => setExpandedCard({
-                id: isUngrouped ? null : group.id, 
-                name: isUngrouped ? '未分组' : group.name, 
-                color: isUngrouped ? null : group.color, 
-                todos
-              })}
-            >
-              <div className="flex items-center gap-2">
-                {isUngrouped ? (
-                  <Inbox className="w-5 h-5 text-primary" />
-                ) : (
-                  <div
-                    className="w-4 h-4 rounded-full shadow-sm"
-                    style={{ backgroundColor: group.color }}
-                  />
-                )}
-                <CardTitle className="text-lg font-semibold">
-                  {isUngrouped ? '未分组' : group.name}
-                </CardTitle>
-              </div>
-              <Badge variant="secondary" className="font-normal">
-                {completedCount}/{totalCount}
-              </Badge>
-              <Maximize2 className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            <div className="flex items-center gap-1">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-9 w-9 rounded-full hover:bg-primary/10"
-                onClick={() => openAddTodoDialog(isUngrouped ? null : group.id)}
-              >
-                <Plus className="w-5 h-5" />
-              </Button>
-              {!isUngrouped && (
-                <>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-9 w-9 rounded-full hover:bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => openEditGroupDialog(group!)}
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-9 w-9 rounded-full hover:bg-destructive/10 opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>删除分组</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          确定要删除分组「{group.name}」吗？该分组下的所有待办事项都会被删除，此操作无法撤销。
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>取消</AlertDialogCancel>
-                        <AlertDialogAction
-                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          onClick={() => handleDeleteGroup(group.id)}
-                        >
-                          删除
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </>
-              )}
-            </div>
-          </div>
-          {totalCount > 0 && (
-            <div className="mt-3">
-              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                <span>完成进度</span>
-                <span>{cardProgress}%</span>
-              </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div 
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ 
-                    width: `${cardProgress}%`,
-                    backgroundColor: isUngrouped ? '#6366f1' : group.color
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </CardHeader>
-        <CardContent className="pt-0">
-          {renderTodoList(todos, isUngrouped ? null : group.id)}
-        </CardContent>
-      </Card>
-    )
-  }
+  const handleCloseExpandedCard = useCallback(() => {
+    setExpandedCardId(undefined)
+  }, [])
+
+  const totalTodos = useMemo(() =>
+    groups.reduce((sum, g) => sum + g.todos.length, 0) + ungroupedTodos.length,
+    [groups, ungroupedTodos]
+  )
+  const completedTodos = useMemo(() =>
+    groups.reduce((sum, g) => sum + g.todos.filter(t => t.completed).length, 0) + ungroupedTodos.filter(t => t.completed).length,
+    [groups, ungroupedTodos]
+  )
+  const progress = useMemo(() =>
+    totalTodos > 0 ? Math.round((completedTodos / totalTodos) * 100) : 0,
+    [totalTodos, completedTodos]
+  )
 
   const currentWeek = getWeekInfo()
   const isCurrentWeek = weekInfo.year === currentWeek.year && weekInfo.weekNumber === currentWeek.weekNumber
@@ -820,18 +722,28 @@ export default function Home() {
                 </DropdownMenuContent>
               </DropdownMenu>
               
-              <Button 
-                variant="outline" 
-                size="icon" 
+              <Button
+                variant="outline"
+                size="icon"
                 className="rounded-full"
                 onClick={handleExportWeeklyReport}
               >
                 <Download className="w-4 h-4" />
               </Button>
-              
-              <Button 
-                variant="ghost" 
-                size="icon" 
+
+              <Button
+                variant={showHidden ? "default" : "outline"}
+                size="icon"
+                className="rounded-full"
+                onClick={() => setShowHidden(!showHidden)}
+                title={showHidden ? '隐藏已隐藏的卡片' : '显示已隐藏的卡片'}
+              >
+                {showHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon"
                 className="rounded-full"
                 onClick={toggleTheme}
               >
@@ -895,13 +807,31 @@ export default function Home() {
           {totalTodos > 0 && (
             <div className="mt-4">
               <div className="h-2 bg-muted rounded-full overflow-hidden">
-                <div 
+                <div
                   className="h-full bg-gradient-to-r from-primary to-primary/80 rounded-full transition-all duration-500"
                   style={{ width: `${progress}%` }}
                 />
               </div>
             </div>
           )}
+
+          <div className="mt-3 relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder="搜索待办事项..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-9 rounded-full bg-muted/50 border-border/50 focus-visible:bg-background"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -935,8 +865,155 @@ export default function Home() {
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {groups.map((group) => renderGroupCard(group, group.todos))}
-            {renderGroupCard(null, ungroupedTodos)}
+            {searchQuery.trim() ? (() => {
+              const q = searchQuery.trim().toLowerCase()
+              const filteredGroups = groups
+                .filter(g => showHidden ? g.hidden : !g.hidden)
+                .map(g => ({ ...g, todos: g.todos.filter(t => t.title.toLowerCase().includes(q)) }))
+                .filter(g => g.todos.length > 0)
+              const filteredUngrouped = ungroupedTodos.filter(t => t.title.toLowerCase().includes(q))
+              const totalMatches = filteredGroups.reduce((s, g) => s + g.todos.length, 0) + filteredUngrouped.length
+              return totalMatches === 0 ? (
+                <div className="col-span-full flex flex-col items-center justify-center py-20 text-muted-foreground">
+                  <Search className="w-12 h-12 mb-3 opacity-30" />
+                  <p className="text-base font-medium">未找到匹配的待办事项</p>
+                  <p className="text-sm mt-1">试试其他关键词</p>
+                </div>
+              ) : (
+                <>
+                  {filteredGroups.map((group) => (
+                    <GroupCard
+                      key={group.id}
+                      group={group}
+                      todos={group.todos}
+                      searchQuery={searchQuery}
+                      ungroupedHidden={ungroupedHidden}
+                      isHidden={false}
+                      onToggleTodo={handleToggleTodo}
+                      onEditTodo={handleEditTodoOpen}
+                      onPinTodo={handlePinTodo}
+                      onDeleteTodo={handleDeleteTodo}
+                      onCompleteAll={handleCompleteAllTodos}
+                      onAddTodo={openAddTodoDialog}
+                      onExpand={handleExpandCard}
+                      onToggleHidden={(id) => {
+                        const g = groups.find(gr => gr.id === id)
+                        if (g) handleToggleHidden(id, g.hidden)
+                      }}
+                      onEditGroup={openEditGroupDialog}
+                      onDeleteGroup={handleDeleteGroup}
+                      onToggleUngroupedHidden={() => {
+                        const newHidden = !ungroupedHidden
+                        setUngroupedHidden(newHidden)
+                        localStorage.setItem('ungroupedHidden', String(newHidden))
+                      }}
+                    />
+                  ))}
+                  {filteredUngrouped.length > 0 && !ungroupedHidden && (
+                    <GroupCard
+                      key="ungrouped"
+                      group={null}
+                      todos={filteredUngrouped}
+                      searchQuery={searchQuery}
+                      ungroupedHidden={ungroupedHidden}
+                      isHidden={false}
+                      onToggleTodo={handleToggleTodo}
+                      onEditTodo={handleEditTodoOpen}
+                      onPinTodo={handlePinTodo}
+                      onDeleteTodo={handleDeleteTodo}
+                      onCompleteAll={handleCompleteAllTodos}
+                      onAddTodo={openAddTodoDialog}
+                      onExpand={handleExpandCard}
+                      onToggleHidden={() => {}}
+                      onEditGroup={() => {}}
+                      onDeleteGroup={() => {}}
+                      onToggleUngroupedHidden={() => {
+                        const newHidden = !ungroupedHidden
+                        setUngroupedHidden(newHidden)
+                        localStorage.setItem('ungroupedHidden', String(newHidden))
+                      }}
+                    />
+                  )}
+                </>
+              )
+            })() : (
+              <>
+                {groups.filter(g => showHidden ? g.hidden : !g.hidden).map((group) => (
+                  <GroupCard
+                    key={group.id}
+                    group={group}
+                    todos={group.todos}
+                    searchQuery={searchQuery}
+                    ungroupedHidden={ungroupedHidden}
+                    isHidden={group.hidden}
+                    onToggleTodo={handleToggleTodo}
+                    onEditTodo={handleEditTodoOpen}
+                    onPinTodo={handlePinTodo}
+                    onDeleteTodo={handleDeleteTodo}
+                    onCompleteAll={handleCompleteAllTodos}
+                    onAddTodo={openAddTodoDialog}
+                    onExpand={handleExpandCard}
+                    onToggleHidden={(id) => handleToggleHidden(id, group.hidden)}
+                    onEditGroup={openEditGroupDialog}
+                    onDeleteGroup={handleDeleteGroup}
+                    onToggleUngroupedHidden={() => {
+                      const newHidden = !ungroupedHidden
+                      setUngroupedHidden(newHidden)
+                      localStorage.setItem('ungroupedHidden', String(newHidden))
+                    }}
+                  />
+                ))}
+                {showHidden ? (ungroupedHidden && (
+                  <GroupCard
+                    key="ungrouped"
+                    group={null}
+                    todos={ungroupedTodos}
+                    searchQuery={searchQuery}
+                    ungroupedHidden={ungroupedHidden}
+                    isHidden={false}
+                    onToggleTodo={handleToggleTodo}
+                    onEditTodo={handleEditTodoOpen}
+                    onPinTodo={handlePinTodo}
+                    onDeleteTodo={handleDeleteTodo}
+                    onCompleteAll={handleCompleteAllTodos}
+                    onAddTodo={openAddTodoDialog}
+                    onExpand={handleExpandCard}
+                    onToggleHidden={() => {}}
+                    onEditGroup={() => {}}
+                    onDeleteGroup={() => {}}
+                    onToggleUngroupedHidden={() => {
+                      const newHidden = !ungroupedHidden
+                      setUngroupedHidden(newHidden)
+                      localStorage.setItem('ungroupedHidden', String(newHidden))
+                    }}
+                  />
+                )) : (!ungroupedHidden && (
+                  <GroupCard
+                    key="ungrouped"
+                    group={null}
+                    todos={ungroupedTodos}
+                    searchQuery={searchQuery}
+                    ungroupedHidden={ungroupedHidden}
+                    isHidden={false}
+                    onToggleTodo={handleToggleTodo}
+                    onEditTodo={handleEditTodoOpen}
+                    onPinTodo={handlePinTodo}
+                    onDeleteTodo={handleDeleteTodo}
+                    onCompleteAll={handleCompleteAllTodos}
+                    onAddTodo={openAddTodoDialog}
+                    onExpand={handleExpandCard}
+                    onToggleHidden={() => {}}
+                    onEditGroup={() => {}}
+                    onDeleteGroup={() => {}}
+                    onToggleUngroupedHidden={() => {
+                      const newHidden = !ungroupedHidden
+                      setUngroupedHidden(newHidden)
+                      localStorage.setItem('ungroupedHidden', String(newHidden))
+                    }}
+                  />
+                ))}
+              </>
+            )}
           </div>
         )}
       </main>
@@ -951,7 +1028,7 @@ export default function Home() {
       </footer>
 
       <Dialog open={addTodoDialogOpen} onOpenChange={setAddTodoDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl" style={{ maxWidth: '672px' }}>
           <DialogHeader>
             <DialogTitle>
               添加待办事项 {activeGroupId ? '' : '- 未分组'}
@@ -962,22 +1039,24 @@ export default function Home() {
               <Label htmlFor="todoTitle">待办内容</Label>
               <Textarea
                 id="todoTitle"
-                placeholder="输入待办内容..."
+                placeholder="输入待办内容，每行一条可批量添加..."
                 value={newTodoTitle}
                 onChange={(e) => setNewTodoTitle(e.target.value)}
-                className="min-h-[120px] text-base"
+                className="min-h-[120px] text-base resize-y"
+                style={{ wordBreak: 'break-all', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' }}
                 autoFocus
               />
+              <p className="text-xs text-muted-foreground">支持多行输入，每行将创建一条待办事项</p>
             </div>
-            <Button className="w-full" onClick={handleAddTodo}>
-              添加待办
+            <Button className="w-full" onClick={handleAddTodo} disabled={isAddingTodo}>
+              {isAddingTodo ? '添加中...' : '添加待办'}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
       <Dialog open={editTodoOpen} onOpenChange={setEditTodoOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl" style={{ maxWidth: '672px' }}>
           <DialogHeader>
             <DialogTitle>编辑待办</DialogTitle>
           </DialogHeader>
@@ -989,7 +1068,9 @@ export default function Home() {
                 placeholder="输入待办内容..."
                 value={editTodoTitle}
                 onChange={(e) => setEditTodoTitle(e.target.value)}
-                className="min-h-[120px] text-base"
+                className="min-h-[120px] text-base resize-y"
+                style={{ wordBreak: 'break-all', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' }}
+                autoFocus
               />
             </div>
             <Button className="w-full" onClick={handleEditTodo}>
@@ -999,38 +1080,23 @@ export default function Home() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!expandedCard} onOpenChange={(open) => !open && setExpandedCard(null)}>
-        <DialogContent className="max-w-2xl max-h-[80vh]">
-          <DialogHeader>
-            <div className="flex items-center gap-3">
-              {expandedCard?.color ? (
-                <div
-                  className="w-4 h-4 rounded-full"
-                  style={{ backgroundColor: expandedCard.color }}
-                />
-              ) : (
-                <Inbox className="w-5 h-5 text-primary" />
-              )}
-              <DialogTitle className="text-xl">{expandedCard?.name}</DialogTitle>
-              <Badge variant="secondary">
-                {expandedCard?.todos.filter(t => t.completed).length}/{expandedCard?.todos.length}
-              </Badge>
-            </div>
-          </DialogHeader>
-          <div className="pt-4 overflow-auto max-h-[60vh]">
-            {expandedCard && expandedCard.todos.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                <Circle className="w-12 h-12 mb-3 opacity-30" />
-                <p className="text-sm font-medium">暂无待办事项</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {expandedCard?.todos.map((todo) => renderTodoItem(todo, expandedCard?.id))}
-              </div>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ExpandedCardDialog
+        expandedId={expandedCardId}
+        groups={groups}
+        ungroupedTodos={ungroupedTodos}
+        searchQuery={searchQuery}
+        onClose={handleCloseExpandedCard}
+        onToggleTodo={handleToggleTodo}
+        onEditTodo={handleEditTodoOpen}
+        onPinTodo={handlePinTodo}
+        onDeleteTodo={handleDeleteTodo}
+        onAddTodo={openAddTodoDialog}
+        onGroupNameChange={(groupId, name, color) => {
+          setGroups(prev => prev.map(g =>
+            g.id === groupId ? { ...g, name, color: color || g.color } : g
+          ))
+        }}
+      />
 
       <Dialog open={editGroupOpen} onOpenChange={setEditGroupOpen}>
         <DialogContent>

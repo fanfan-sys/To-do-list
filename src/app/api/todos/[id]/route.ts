@@ -9,7 +9,7 @@ export async function PUT(
   try {
     const { id } = await params
     const body = await request.json()
-    const { title, completed } = body
+    const { title, completed, pinned } = body
     
     // 首先获取当前待办
     const currentTodo = await db.todo.findUnique({
@@ -53,14 +53,19 @@ export async function PUT(
     }
     
     // 更新所有相同的待办
-    for (const todo of allTodos) {
-      await db.todo.update({
-        where: { id: todo.id },
-        data: {
-          title: title?.trim() || todo.title,
-          completed,
-          completedAt: completed ? new Date() : null
-        }
+    const todoIds = allTodos.map(t => t.id)
+    const updateData: any = {}
+    if (title !== undefined) updateData.title = title.trim()
+    if (completed !== undefined) {
+      updateData.completed = completed
+      updateData.completedAt = completed ? new Date() : null
+    }
+    if (pinned !== undefined) updateData.pinned = pinned
+
+    if (Object.keys(updateData).length > 0) {
+      await db.todo.updateMany({
+        where: { id: { in: todoIds } },
+        data: updateData
       })
     }
     
@@ -126,12 +131,11 @@ export async function DELETE(
     }
     
     // 删除所有相同的待办
-    for (const todo of allTodos) {
-      await db.todo.update({
-        where: { id: todo.id },
-        data: { deletedAt: new Date() }
-      })
-    }
+    const todoIds = allTodos.map(t => t.id)
+    await db.todo.updateMany({
+      where: { id: { in: todoIds } },
+      data: { deletedAt: new Date() }
+    })
     
     return NextResponse.json({ success: true })
   } catch (error) {
